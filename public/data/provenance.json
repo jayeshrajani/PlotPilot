@@ -1,0 +1,24 @@
+{
+  "source": "Bangkok Metropolitan Administration, City Planning Department (cpudgiapp.bangkok.go.th)",
+  "fetched": "2026-12-06",
+  "center": [
+    100.5553,
+    13.7364
+  ],
+  "radius_m": 900,
+  "counts": {
+    "zones": 1,
+    "buildings": 5239,
+    "roads": 48
+  },
+  "height_source": {
+    "storeys": 5026,
+    "height": 0,
+    "default": 213
+  },
+  "width_source": {
+    "ROAD_WIDTH": 39,
+    "SURFACE_WIDTH": 9,
+    "estimate": 0
+  }
+}
