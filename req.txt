@@ -1,0 +1,84 @@
+GENERAL MACHINES
+Founding Team Engineer, Generalist - Assignment Requirements
+
+Build
+- Build a browser-based real estate feasibility tool for Bangkok.
+- Accept an arbitrary plot outline, location or zone, facing road, and building type.
+- Show applicable rules, including floor area ratio, open space, setbacks, and height.
+- Show the space the building is allowed to fill.
+- Generate at least two 3D concept designs that fit the plot and rules.
+- Provide a pass/fail checklist for each concept design.
+- Properly implement exactly one Bangkok zoning area.
+- Support non-rectangular real plot shapes drawn on a map.
+- Make allowed space follow the real plot outline.
+- Make each rule visibly affect the allowed space.
+- Keep floor areas mathematically consistent.
+- Place the plot in a real 3D site context with actual nearby buildings and roads.
+- Update the plot, road, and building type live without reloading.
+- Ensure the tool runs smoothly on a normal laptop.
+- Deliver a polished interface suitable for showing to a client.
+
+Judging Criteria
+- Demonstrate deep research and clear reasoning in a domain the candidate has not seen.
+- Explain unresolved questions and document the assumptions made.
+- Show effective use of AI throughout the process.
+- Deliver accurate, live, realistic, and finished execution.
+- Keep decisions and writing clear, specific, and concise.
+- Assume the judges will try to break the tool.
+
+Submission
+Submit one public document containing all seven parts below, in order.
+The document and every link within it must be viewable without signing in.
+
+1. Live Link
+- A public link to the finished tool.
+
+2. Repository
+- A public link to the code.
+
+3. One-Pager
+Write these four headings in the document:
+- What you understood.
+- What you did, and why.
+- Technical decisions, and why.
+- What's still wrong, and what you'd do next.
+
+Explain the stack, allowed-space calculation, site-data source, and performance choices.
+
+4. Transcripts
+- Include two or three raw, unedited transcripts of the candidate's first AI sessions.
+- Start with the session where the MCP server was connected and the assignment was started.
+- Continue through research and planning.
+- Do not use summaries or coding-session transcripts.
+- Place a short note above the links explaining what the AI missed, how the candidate found it, what made the issue noticeable, and how it was researched.
+
+5. Setup
+Answer these six items with real tools and real numbers:
+- What tools, models, and agents do you use day to day, and for what?
+- How do you run them, including parallel sessions, rules files, skills, MCP servers, and automations?
+- Roughly how many tokens or how much money do you spend per month?
+- What is the most ambitious thing you have built mostly with AI? Include a link and identify where the AI broke.
+- How do you get up to speed on a codebase or domain you have never seen?
+- Have you worked with 3D, vision, diffusion, local, or open-source models? Describe what you did.
+
+6. Best Project
+- Link to one complete project the candidate has owned end to end.
+- Write one line identifying which parts were owned by the candidate.
+
+7. About You
+- A short introduction covering who you are and what you are doing now.
+- Resume link.
+- LinkedIn profile link.
+- GitHub profile link.
+- Portfolio or personal site link, if available.
+- Links to other projects the candidate wants reviewers to see.
+- Optional information the candidate wants to add.
+
+Timing and Submission Rules
+- The 48-hour clock starts when start_assignment is called.
+- The clock cannot be paused, reset, or restarted.
+- Submit before the server deadline through submit_application.
+- Submissions with sign-in-required or nonexistent doc, live, repo, or resume links are rejected.
+- The submission can be resubmitted until the deadline.
+- The latest submission is the one that is read.
+- The write-up must be written by the candidate.
