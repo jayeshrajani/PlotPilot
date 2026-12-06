@@ -11,13 +11,14 @@ import {
   type MultiPoly,
   type Pt,
 } from "./geo";
-import { GROUND_FLOOR_H, gfaCap, maxFootprint, roadSetback, typeInfo, type Regime, type RuleInputs } from "./rules";
+import { GROUND_FLOOR_H, HIGH_RISE_H, LARGE_BUILDING_GFA, gfaCap, maxFootprint, roadSetback, typeInfo, type Regime, type RuleInputs } from "./rules";
 
-export type ConceptKind = "podium" | "slab" | "courtyard";
+export type ConceptKind = "podium" | "slab" | "courtyard" | "brief";
 export const CONCEPT_NAMES: Record<ConceptKind, string> = {
   podium: "Podium + tower",
   slab: "Slab along frontage",
   courtyard: "Courtyard block",
+  brief: "Your brief (unfitted)",
 };
 
 export interface Floor {
@@ -162,11 +163,46 @@ function courtyard(site: Site, inp: RuleInputs, regime: Regime): Concept {
   return finish("courtyard", regime, r, "Courtyard counts as unroofed open space");
 }
 
-const BUILDERS: Record<ConceptKind, typeof slab> = { podium: podiumTower, slab, courtyard };
+const BUILDERS: Record<Exclude<ConceptKind, "brief">, typeof slab> = { podium: podiumTower, slab, courtyard };
+
+export interface Brief {
+  floors: number;
+  coverage: number; // share of land area, 0.1–1
+}
+
+/** The user's own massing: plot outline scaled to the requested coverage, stacked to the requested floors, NOT fitted to rules. */
+export function briefConcept(site: Site, inp: RuleInputs, brief: Brief): Concept {
+  const plot: MultiPoly = [[site.ring]];
+  const plate = shrinkTo(plot, Math.min(1, Math.max(0.05, brief.coverage)) * inp.L);
+  const fh = typeInfo(inp.type).floorH;
+  const floors: Floor[] = [];
+  let z = 0;
+  const area = mpArea(plate);
+  for (let k = 0; k < Math.max(1, Math.min(120, Math.round(brief.floors))); k++) {
+    const top = z + (k === 0 ? GROUND_FLOOR_H : fh);
+    floors.push({ k, z0: z, z1: top, mp: plate, area, part: k < 1 ? "podium" : "tower" });
+    z = top;
+  }
+  const gfa = area * floors.length;
+  const regime: Regime = z >= HIGH_RISE_H || gfa >= LARGE_BUILDING_GFA ? "high" : "low";
+  return {
+    kind: "brief",
+    name: CONCEPT_NAMES.brief,
+    regime,
+    floors,
+    gfa,
+    height: z,
+    footprintMp: plate,
+    footprint: area,
+    largestFloor: area,
+    stoppedBy: "Your requested floors (not fitted to rules)",
+    note: "Checks your own brief against every rule",
+  };
+}
 
 /** For each concept, try low-rise and high-rise rule sets and keep the one with more floor area. */
 export function generateConcepts(site: Site, inp: RuleInputs, highRiseAllowed: boolean): Concept[] {
-  return (Object.keys(BUILDERS) as ConceptKind[]).map((kind) => {
+  return (Object.keys(BUILDERS) as (keyof typeof BUILDERS)[]).map((kind) => {
     const low = BUILDERS[kind](site, inp, "low");
     if (!highRiseAllowed) return low;
     const high = BUILDERS[kind](site, inp, "high");

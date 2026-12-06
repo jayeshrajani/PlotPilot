@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { checklist, verdict, type CheckRow } from "./domain/checklist";
-import { generateConcepts, type Concept } from "./domain/concepts";
+import { checklist, siteChecks, verdict, type CheckRow, type SiteCheck } from "./domain/checklist";
+import { briefConcept, generateConcepts, type Concept } from "./domain/concepts";
 import { computeEnvelope, type Envelope, type Site } from "./domain/envelope";
 import { dist, edgesOf, mpArea, perimeter } from "./domain/geo";
 import type { RuleInputs } from "./domain/rules";
-import { buildSite, inZone, nearestStation, roadSegments, type RoadSeg } from "./domain/site";
+import { allInZone, buildSite, inZone, nearestStation, roadSegments, type RoadSeg } from "./domain/site";
 import { useStore } from "./store";
 
 export interface SiteData {
@@ -43,6 +43,7 @@ export interface Analysis {
   perimeter: number;
   inp: RuleInputs;
   inZone: boolean;
+  siteChecks: SiteCheck[];
   station: { name: string; m: number };
   highRiseAllowed: boolean;
   envelopes: { low: Envelope; high: Envelope };
@@ -57,6 +58,7 @@ export function useAnalysis(data: SiteData | null): Analysis | null {
   const bonus = useStore((s) => s.bonus);
   const enabled = useStore((s) => s.enabled);
   const decl = useStore((s) => s.decl);
+  const brief = useStore((s) => s.brief);
 
   return useMemo(() => {
     if (!data) return null;
@@ -70,21 +72,24 @@ export function useAnalysis(data: SiteData | null): Analysis | null {
     const highRiseAllowed = !enabled.hr_access || (frontage >= 12 && maxRoadW >= 10);
     const envelopes = { low: computeEnvelope(site, "low", enabled), high: computeEnvelope(site, "high", enabled) };
     const station = nearestStation(plot);
-    const concepts = generateConcepts(site, inp, highRiseAllowed).map((concept) => {
+    const centroidInZone = inZone(plot, data.zone);
+    const sc = siteChecks({ centroidInZone, allInZone: allInZone(plot, data.zone), site, groundArea: envelopes.low.slices[0]?.area ?? 0 });
+    const concepts = [...generateConcepts(site, inp, highRiseAllowed), briefConcept(site, inp, brief)].map((concept) => {
       const rows = checklist(concept, site, inp, station.m, decl);
-      return { concept, rows, verdict: verdict(rows, concept) } as ConceptResult;
+      return { concept, rows, verdict: verdict(rows, concept, sc) } as ConceptResult;
     });
     return {
       site,
       L,
       perimeter: perimeter(site.ring),
       inp,
-      inZone: inZone(plot, data.zone),
+      inZone: centroidInZone,
+      siteChecks: sc,
       station,
       highRiseAllowed,
       envelopes,
       concepts,
       ms: performance.now() - t0,
     };
-  }, [data, plot, overrides, type, bonus, enabled, decl]);
+  }, [data, plot, overrides, type, bonus, enabled, decl, brief]);
 }

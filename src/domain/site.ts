@@ -1,5 +1,5 @@
 import type { EdgeInfo, Site } from "./envelope";
-import { dist, distPointSeg, edgesOf, pointInRing, ringArea, toLocal, type Pt, type Ring } from "./geo";
+import { dist, distPointSeg, edgesOf, pointInRing, ringArea, segmentsIntersect, toLocal, type Pt, type Ring } from "./geo";
 
 export interface RoadSeg {
   a: Pt;
@@ -112,6 +112,25 @@ export function nearestStation(lonlat: Pt[]): { name: string; m: number } {
 
 export function inZone(lonlat: Pt[], zone: GeoJSON.FeatureCollection): boolean {
   const c = lonlat.reduce<Pt>((s, p) => [s[0] + p[0] / lonlat.length, s[1] + p[1] / lonlat.length], [0, 0]);
+  return pointInZone(c, zone);
+}
+
+export function allInZone(lonlat: Pt[], zone: GeoJSON.FeatureCollection): boolean {
+  if (!lonlat.every((p) => pointInZone(p, zone))) return false;
+  // Corners inside is not enough: an edge may still cut across a notch in the zone.
+  const boundary: [Pt, Pt][] = [];
+  for (const f of zone.features) {
+    const g = f.geometry;
+    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    for (const poly of polys) for (const ring of poly) for (let i = 0; i + 1 < ring.length; i++) boundary.push([ring[i] as Pt, ring[i + 1] as Pt]);
+  }
+  return lonlat.every((p, i) => {
+    const q = lonlat[(i + 1) % lonlat.length];
+    return !boundary.some(([a, b]) => segmentsIntersect(p, q, a, b));
+  });
+}
+
+function pointInZone(c: Pt, zone: GeoJSON.FeatureCollection): boolean {
   return zone.features.some((f) => {
     const g = f.geometry;
     const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];

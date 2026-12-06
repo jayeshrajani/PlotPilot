@@ -149,5 +149,46 @@ export function checklist(c: Concept, site: Site, inp: RuleInputs, stationM: num
   });
 }
 
-export const verdict = (rows: CheckRow[], c: Concept) =>
-  c.floors.length > 0 && !rows.some((r) => r.status === "fail") ? "pass" : "fail";
+export const verdict = (rows: CheckRow[], c: Concept, site: SiteCheck[] = []) =>
+  c.floors.length > 0 && !rows.some((r) => r.status === "fail") && !site.some((s) => s.status === "fail") ? "pass" : "fail";
+
+export interface SiteCheck {
+  id: "zone" | "zone_whole" | "road" | "buildable";
+  title: string;
+  status: "pass" | "fail";
+  detail: string;
+}
+
+/** Plot-level conditions that apply to every concept. */
+export function siteChecks(a: { centroidInZone: boolean; allInZone: boolean; site: Site; groundArea: number }): SiteCheck[] {
+  const roads = a.site.edges.filter((e) => e.road);
+  const mapped = roads.filter((e) => e.src !== "assumed");
+  return [
+    {
+      id: "zone",
+      title: "Inside zone Y.10-6",
+      status: a.centroidInZone ? "pass" : "fail",
+      detail: a.centroidInZone ? "Plot centre lies in ย.๑๐-๖ (BMA zoning layer)" : "Outside the one implemented zone — Y.10 rules would not apply here",
+    },
+    {
+      id: "zone_whole",
+      title: "Whole plot in one zone",
+      status: a.allInZone ? "pass" : "fail",
+      detail: a.allInZone ? "Every corner is inside Y.10-6" : "Plot crosses the zone boundary; split-zone plots need per-part rules",
+    },
+    {
+      id: "road",
+      title: "Frontage on a public road",
+      status: mapped.length ? "pass" : "fail",
+      detail: mapped.length
+        ? `${mapped.map((e) => `${e.name || "Road"} (W ${e.w} m${e.src === "user" ? ", set by you" : ""})`).join(" · ")}`
+        : "No BMA-mapped road within 20 m of any edge. Click an edge to declare the road and its width.",
+    },
+    {
+      id: "buildable",
+      title: "Buildable area after setbacks",
+      status: a.groundArea >= 30 ? "pass" : "fail",
+      detail: a.groundArea >= 30 ? `${Math.round(a.groundArea).toLocaleString("en-US")} m² left after setbacks` : "Setbacks consume the whole plot",
+    },
+  ];
+}

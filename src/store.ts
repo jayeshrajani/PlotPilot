@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ConceptKind } from "./domain/concepts";
+import type { Brief, ConceptKind } from "./domain/concepts";
 import type { Declarations } from "./domain/checklist";
 import { isSelfIntersecting, toLocal, ringArea, type Pt } from "./domain/geo";
 import { ALL_ON, BUILDING_TYPES, RULES, type BuildingType, type Enabled, type RuleId } from "./domain/rules";
@@ -18,14 +18,14 @@ export const PRESETS: { id: string; label: string; plot: Pt[] }[] = [
   },
   {
     id: "L",
-    label: "L-shape · Sukhumvit Rd",
+    label: "L-shape · Soi 2",
     plot: [
-      [100.5548364, 13.7407857],
-      [100.5552847, 13.7404681],
-      [100.555094, 13.7402141],
-      [100.5548549, 13.7403834],
-      [100.5546642, 13.7401294],
-      [100.554455, 13.7402776],
+      [100.5519245, 13.7396038],
+      [100.5519442, 13.7390651],
+      [100.5522676, 13.7390763],
+      [100.5522571, 13.7393635],
+      [100.5525806, 13.7393747],
+      [100.5525714, 13.7396261],
     ],
   },
   {
@@ -61,6 +61,8 @@ interface State {
   decl: Declarations;
   message: string | null;
   drawerOpen: boolean;
+  brief: Brief;
+  setBrief: (b: Partial<Brief>) => void;
   setPlot: (p: Pt[], opts?: { keepOverrides?: boolean }) => boolean;
   setType: (t: BuildingType) => void;
   setBonus: (b: number) => void;
@@ -105,6 +107,12 @@ export const useStore = create<State>((set, get) => ({
   decl: { permeable: true },
   message: null,
   drawerOpen: false,
+  brief: { floors: 30, coverage: 0.6 },
+  setBrief: (b) =>
+    set((s) => {
+      const n = { ...s.brief, ...b };
+      return { brief: { floors: Math.round(Math.min(120, Math.max(1, n.floors))), coverage: Math.min(1, Math.max(0.05, n.coverage)) } };
+    }),
   setPlot: (p, opts) => {
     const err = validatePlot(p);
     if (err) {
@@ -183,7 +191,11 @@ export function readHash() {
     const o = h.get("o");
     if (patch.plot) patch.overrides = o ? sanitizeOverrides(o, patch.plot.length) : {};
     const c = h.get("c");
-    if (c === "podium" || c === "slab" || c === "courtyard") patch.selected = c;
+    if (c === "podium" || c === "slab" || c === "courtyard" || c === "brief") patch.selected = c;
+    const bf = Number(h.get("bf"));
+    const bc = Number(h.get("bc"));
+    if (h.has("bf") && Number.isFinite(bf) && Number.isFinite(bc))
+      patch.brief = { floors: Math.round(Math.min(120, Math.max(1, bf))), coverage: Math.min(1, Math.max(0.05, bc)) };
     useStore.setState(patch);
   } catch {
     useStore.getState().flash("Link could not be read; showing a sample plot.");
@@ -200,6 +212,8 @@ export function writeHash() {
   if (off.length) h.set("off", off.join(","));
   if (Object.keys(s.overrides).length) h.set("o", JSON.stringify(s.overrides));
   h.set("c", s.selected);
+  h.set("bf", String(s.brief.floors));
+  h.set("bc", s.brief.coverage.toFixed(2));
   const next = "#" + h.toString();
   if (next !== location.hash) history.replaceState(null, "", next);
 }

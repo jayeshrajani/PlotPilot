@@ -109,3 +109,25 @@ Rejected: jsPDF report.
 **2026-12-06 — No Recharts; comparison is a strip of concept cards with key numbers.**
 Why: three numbers per concept read faster as text than as a chart.
 Rejected: stacked floor-area charts.
+
+## UI redesign
+
+**2026-12-06 — Full-bleed map with floating glass panels; Kokonut UI look built by hand in Tailwind.**
+Why: the map is the product, so it gets the whole viewport; Kokonut-style details (segmented controls, animated gradient border, shimmer button, hairline KPI grids) are a few utility classes and CSS rules, with no generator or component registry. Map padding (`setPadding`) keeps the plot centred between the panels; MapLibre controls are offset in CSS.
+Rejected: installing shadcn/ui + Kokonut components (Radix and class-variance tooling for a dozen small components).
+
+**2026-12-06 — `motion` 15.0.1 (imported from `motion/react`).**
+Why: panel enter, layout-animated tab and segment indicators, presence animations for badges, drawer and toasts, and number tweening on KPI changes; honours `prefers-reduced-motion` via `MotionConfig`.
+Rejected: CSS-only transitions (no shared-layout indicator, no exit animations, no number tweening).
+
+**2026-12-06 — `lucide-react` 1.88.0 for icons.**
+Why: consistent stroke icons, tree-shaken per icon.
+Rejected: inline hand-drawn SVGs for every icon.
+
+**2026-12-06 — `@fontsource-variable/geist` and `@fontsource-variable/geist-mono` 5.3.0, bundled.**
+Why: a distinctive, tight UI typeface with tabular figures, served from the build (no runtime font fetch). Thai text falls back to the system font.
+Rejected: Google Fonts CDN (runtime network call), plain system stack (less polished).
+
+**2026-12-06 — Cursor follower and magnetic buttons with `gsap` 3.15.1 directly, not `sheryjs`.**
+Why: `sheryjs` 1.0.0-beta.0.1.8 does not build with Vite: its `src` entry imports raw `.glsl` shader files (parse error without a custom loader), and its UMD `dist` requires the non-existent module ids `THREE` and `ControlKit`. It would also pull in three.js and inject a global `body { background: #fff }`. The two effects used (Shery.js `mouseFollower` and `makeMagnet`) are about 80 lines on gsap. They load by dynamic import after mount, are off on touch devices and with reduced motion, and the follower hides over the map so it never competes with map dragging.
+Rejected: `sheryjs` (build failure, ~600 KB of three.js for two effects).

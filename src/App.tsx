@@ -1,362 +1,93 @@
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import type { Map as MLMap } from "maplibre-gl";
+import { BookOpen, Box, Check, CircleHelp, Download, Eye, Link2, Loader2, ScanEye, Square } from "lucide-react";
+import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { useAnalysis, useSiteData, type Analysis, type ConceptResult, type SiteData } from "./analysis";
-import type { CheckRow } from "./domain/checklist";
-import { BUILDING_TYPES, RULES, ZONE, typeInfo, roadSetback, sideSetback } from "./domain/rules";
-import { userEdgeIndex } from "./domain/site";
+import { useAnalysis, useSiteData } from "./analysis";
+import { ZONE } from "./domain/rules";
 import { flyCamera, MapView, type CameraPreset } from "./map/MapView";
-import { PRESETS, useStore } from "./store";
+import { useStore } from "./store";
+import { Compare } from "./ui/Compare";
+import { cursorFxAllowed, initCursorFx } from "./ui/cursor";
+import { Drawer } from "./ui/Drawer";
+import { EASE, GhostButton, Glass, Segmented } from "./ui/kit";
+import { LeftPanel } from "./ui/LeftPanel";
+import { RightPanel } from "./ui/RightPanel";
+import { Tour } from "./ui/Tour";
 
-const fmt = (v: number, d = 0) => v.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
+const LEFT_W = 300;
+const RIGHT_W = 384;
+const GAP = 12;
 
-function rai(m2: number) {
-  const r = Math.floor(m2 / 1600);
-  const ngan = Math.floor((m2 - r * 1600) / 400);
-  const wah = (m2 - r * 1600 - ngan * 400) / 4;
-  return `${r}-${ngan}-${wah.toFixed(0)} rai`;
-}
-
-function Section({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
+function Logo() {
   return (
-    <section className="border-b border-slate-200 px-4 py-3">
-      <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">{title}</h3>
-        {right}
-      </div>
-      {children}
-    </section>
+    <svg viewBox="0 0 32 32" className="size-8 shrink-0" aria-hidden>
+      <rect width="32" height="32" rx="9" className="fill-zinc-900" />
+      <path d="M8 21.5 16 25l8-3.5-8-3.5z" className="fill-teal-400/40" />
+      <path d="M12 20V10l4-1.8 4 1.8v10l-4 1.8z" className="fill-teal-500" />
+      <path d="M16 8.2V21.8L12 20V10z" className="fill-teal-700" />
+      <path d="M12 10l4-1.8 4 1.8-4 1.8z" className="fill-teal-300" />
+    </svg>
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Legend() {
+  const sw = "inline-block size-2.5 shrink-0 rounded-[3px]";
+  const items: [string, string][] = [
+    ["bg-teal-400/50 ring-1 ring-teal-500/40", "Allowed space"],
+    ["bg-teal-700", "Concept massing"],
+    ["bg-red-500/50", "Road setback"],
+    ["bg-violet-500/50", "Side / rear"],
+    ["bg-slate-400", "BMA building"],
+    ["bg-slate-300", "Height estimated"],
+  ];
   return (
-    <div title={hint} className="rounded-md bg-slate-50 px-2 py-1.5">
-      <div className="text-[10px] text-slate-500 uppercase">{label}</div>
-      <div className="num text-sm font-semibold">{value}</div>
-    </div>
-  );
-}
-
-function LeftPanel({ a, map }: { a: Analysis | null; map: MLMap | null }) {
-  const s = useStore();
-  const edgeCount = s.plot.length;
-  const sel = s.selectedEdge;
-  const siteEdge = a && sel !== null ? a.site.edges[userEdgeIndex(sel, s.plot)] : null;
-
-  return (
-    <aside className="flex w-[300px] shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white">
-      <Section title="1 · Plot">
-        <div className="mb-2 flex flex-wrap gap-1.5">
-          {PRESETS.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => {
-                s.setPlot(p.plot);
-                s.setMode("edit");
-                if (map) flyCamera(map, p.plot, "oblique");
-              }}
-              className="rounded-md border border-slate-200 px-2 py-1 text-xs hover:border-teal-600 hover:text-teal-700"
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-        {s.mode === "draw" ? (
-          <div className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">
-            Click to add corners ({s.draft.length}). Click the first corner, double-click or press Enter to finish; Esc cancels.
-            <div className="mt-1.5 flex gap-1.5">
-              <button disabled={s.draft.length < 3} onClick={() => s.setPlot(s.draft) && s.setMode("edit")} className="rounded bg-amber-600 px-2 py-1 text-white disabled:opacity-40">
-                Finish
-              </button>
-              <button onClick={() => s.setDraft(s.draft.slice(0, -1))} className="rounded border border-amber-300 px-2 py-1">
-                Undo
-              </button>
-              <button onClick={() => s.setMode("edit")} className="rounded border border-amber-300 px-2 py-1">
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button onClick={() => s.setMode("draw")} className="w-full rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800">
-            Draw a new plot
-          </button>
-        )}
-        <p className="mt-2 text-[11px] leading-snug text-slate-500">Drag corners to edit · click a midpoint to add a corner · right-click (or Shift-click) a corner to delete · click an edge to set the road.</p>
-        {a && (
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
-            <Stat label="Land area" value={`${fmt(a.L)} m²`} />
-            <Stat label="Thai units" value={rai(a.L)} hint="1 rai = 1,600 m² · 1 ngan = 400 m² · 1 sq wah = 4 m²" />
-            <Stat label="Perimeter" value={`${fmt(a.perimeter, 1)} m`} />
-            <Stat label="Corners" value={String(edgeCount)} />
-          </div>
-        )}
-      </Section>
-
-      <Section title="2 · Facing road">
-        {a && (
-          <ul className="space-y-1 text-xs">
-            {a.site.edges.map((e, i) =>
-              e.road ? (
-                <li key={i} className="flex justify-between rounded bg-red-50 px-2 py-1 text-red-900">
-                  <span className="truncate">{e.name || "Road"}</span>
-                  <span className="num shrink-0 font-semibold">
-                    W {e.w} m {e.src !== "auto" && <span className="font-normal text-red-700">({e.src})</span>}
-                  </span>
-                </li>
-              ) : null,
-            )}
-          </ul>
-        )}
-        {sel !== null && siteEdge ? (
-          <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs">
-            <div className="mb-1 font-semibold">Edge {sel + 1}</div>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={siteEdge.road} onChange={(ev) => s.setOverride(sel, { road: ev.target.checked, w: siteEdge.w || 8 })} />
-              Faces a public road
-            </label>
-            {siteEdge.road && (
-              <label className="mt-1.5 flex items-center gap-2">
-                Road width
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  step={0.5}
-                  value={siteEdge.w}
-                  onChange={(ev) => {
-                    const w = Number(ev.target.value);
-                    if (Number.isFinite(w)) s.setOverride(sel, { road: true, w: Math.min(100, Math.max(1, w)) });
-                  }}
-                  className="num w-20 rounded border border-slate-300 px-1.5 py-0.5"
-                />
-                m
-              </label>
-            )}
-            <button onClick={() => s.setOverride(sel, null)} className="mt-1.5 text-teal-700 underline">
-              Reset to detected
-            </button>
-          </div>
-        ) : (
-          <p className="mt-1 text-[11px] text-slate-500">Detected from BMA road centrelines (within 20 m, parallel). Click an edge on the map to override.</p>
-        )}
-      </Section>
-
-      <Section title="3 · Building type">
-        <select value={s.type} onChange={(e) => s.setType(e.target.value as never)} className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm">
-          {BUILDING_TYPES.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.label}
-            </option>
-          ))}
-        </select>
-        <label className="mt-2 block text-xs text-slate-600">
-          FAR bonus B: <span className="num font-semibold">{(s.bonus * 100).toFixed(0)}%</span>
-          <input type="range" min={0} max={0.2} step={0.01} value={s.bonus} onChange={(e) => s.setBonus(Number(e.target.value))} className="w-full accent-teal-700" />
-        </label>
-        <p className="text-[11px] text-slate-500">MR56 cl. 57 bonuses (e.g. public open space, rainwater retention) up to 20%; declared by user.</p>
-      </Section>
-
-      <Section title="4 · Rules (toggle to see effect)">
-        <ul className="space-y-0.5">
-          {RULES.map((r) => (
-            <li key={r.id} onMouseEnter={() => s.setHoverRule(r.id)} onMouseLeave={() => s.setHoverRule(null)} className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-slate-50">
-              <input type="checkbox" checked={s.enabled[r.id]} onChange={() => s.toggleRule(r.id)} className="accent-teal-700" />
-              <span className="num w-4 text-slate-400">{r.n}</span>
-              <span className={s.enabled[r.id] ? "" : "text-slate-400 line-through"}>{r.title}</span>
-              {r.shapesSpace && <span className="ml-auto rounded bg-teal-50 px-1 text-[9px] text-teal-700">shapes</span>}
-            </li>
-          ))}
-        </ul>
-      </Section>
-    </aside>
-  );
-}
-
-const STATUS: Record<CheckRow["status"], string> = {
-  pass: "bg-emerald-100 text-emerald-800",
-  fail: "bg-red-100 text-red-800",
-  na: "bg-slate-100 text-slate-500",
-  declared: "bg-sky-100 text-sky-800",
-  off: "bg-slate-100 text-slate-400",
-};
-
-function RightPanel({ a }: { a: Analysis }) {
-  const s = useStore();
-  const cr = a.concepts.find((c) => c.concept.kind === s.selected) ?? a.concepts[0];
-  const regime = cr.concept.regime;
-  const maxW = Math.max(0, ...a.site.edges.filter((e) => e.road).map((e) => e.w));
-  return (
-    <aside className="flex w-[380px] shrink-0 flex-col overflow-y-auto border-l border-slate-200 bg-white">
-      <Section title={`Applicable rules · ${ZONE.code} (${ZONE.thai})`}>
-        <div className="grid grid-cols-3 gap-1.5">
-          <Stat label="Max FAR" value={`${fmt(ZONE.far * (1 + s.bonus), 2)}`} hint="MR56 cl. 17" />
-          <Stat label="Max GFA" value={`${fmt(ZONE.far * (1 + s.bonus) * a.L)} m²`} />
-          <Stat label="OSR" value="4% of GFA" hint="MR56 cl. 17" />
-          <Stat label="Road setback" value={`${fmt(roadSetback(maxW, regime), 1)} m`} hint={`W = ${maxW} m, ${regime}-rise`} />
-          <Stat label="Side / rear" value={`${sideSetback(regime === "low" ? 22 : 30, regime)} m`} />
-          <Stat label="Height" value={`≤ 2·(s+${maxW})`} hint="BB44 cl. 49 — no fixed zone height cap in Y.10" />
-        </div>
-        <p className="mt-2 text-[11px] text-slate-500">
-          Rule set: <b>{regime === "high" ? "high-rise (≥ 23 m or ≥ 10,000 m²)" : "low-rise (< 23 m, < 10,000 m²)"}</b>; the tool tries both and keeps the larger. Nearest station: {a.station.name} ({fmt(a.station.m)} m).
-          {!a.highRiseAllowed && " High-rise blocked: needs frontage ≥ 12 m on a road ≥ 10 m."}
-        </p>
-      </Section>
-      <Section title="Concepts">
-        <div className="flex gap-1">
-          {a.concepts.map((c) => (
-            <button
-              key={c.concept.kind}
-              onClick={() => s.setSelected(c.concept.kind)}
-              className={`flex-1 rounded-md border px-2 py-1.5 text-left text-xs ${c.concept.kind === s.selected ? "border-teal-600 bg-teal-50" : "border-slate-200"}`}
-            >
-              <div className="font-semibold">{c.concept.name}</div>
-              <div className={c.verdict === "pass" ? "text-emerald-700" : "text-red-700"}>{c.concept.floors.length ? (c.verdict === "pass" ? "✓ Passes" : "✗ Fails") : "Not feasible"}</div>
-            </button>
-          ))}
-        </div>
-        <Totals c={cr} a={a} />
-      </Section>
-      <Section title="Checklist">
-        <table className="w-full text-[11px]">
-          <tbody>
-            {cr.rows.map((r) => (
-              <tr key={r.id} className="border-b border-slate-100 align-top" title={`${r.formula}\nSource: ${r.source}`} onMouseEnter={() => s.setHoverRule(r.id)} onMouseLeave={() => s.setHoverRule(null)}>
-                <td className="py-1 pr-1 text-slate-400">{r.n}</td>
-                <td className="py-1 pr-1">
-                  <div className="font-medium">{r.title}</div>
-                  <div className="text-slate-500">
-                    {r.actual} · limit {r.limit}
-                  </div>
-                  <div className="text-[10px] text-slate-400">{r.source}</div>
-                </td>
-                <td className="py-1 text-right whitespace-nowrap">
-                  <span className={`rounded px-1.5 py-0.5 font-semibold ${STATUS[r.status]}`}>{r.status === "off" ? (r.wouldFail ? "off · would fail" : "off") : r.status === "na" ? "n/a" : r.status}</span>
-                  {r.status !== "na" && r.margin !== "—" && <div className="num mt-0.5 text-[10px] text-slate-500">margin {r.margin}</div>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <label className="mt-2 flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={s.decl.permeable} onChange={(e) => s.setDecl({ permeable: e.target.checked })} />
-          Developer declares ≥ 50% of open space is permeable (rule 3)
-        </label>
-      </Section>
-    </aside>
-  );
-}
-
-function Totals({ c, a }: { c: ConceptResult; a: Analysis }) {
-  const k = c.concept;
-  const O = a.L - k.footprint;
-  if (!k.floors.length) return <p className="mt-2 rounded bg-red-50 p-2 text-xs text-red-800">{k.stoppedBy}</p>;
-  return (
-    <div className="mt-2">
-      <div className="grid grid-cols-3 gap-1.5">
-        <Stat label="GFA" value={`${fmt(k.gfa)} m²`} hint="Sum of exact clipped floor plates" />
-        <Stat label="FAR" value={fmt(k.gfa / a.L, 2)} hint="GFA ÷ land area" />
-        <Stat label="Sellable" value={`${fmt(k.gfa * typeInfo(a.inp.type).efficiency)} m²`} hint={`Efficiency ${typeInfo(a.inp.type).efficiency * 100}% (assumption)`} />
-        <Stat label="Floors" value={String(k.floors.length)} />
-        <Stat label="Height" value={`${fmt(k.height, 1)} m`} hint="Ground 4.5 m + typical floors" />
-        <Stat label="Footprint" value={`${fmt(k.footprint)} m²`} />
-        <Stat label="Open space" value={`${fmt(O)} m²`} hint="Land area − footprint" />
-        <Stat label="Permeable ≥" value={`${fmt(O / 2)} m²`} />
-        <Stat label="Coverage" value={`${fmt((k.footprint / a.L) * 100, 1)}%`} />
-      </div>
-      <p className="mt-1.5 text-[11px] text-slate-500">
-        Stopped by: <b>{k.stoppedBy}</b>
-        {k.note ? ` · ${k.note}` : ""}
-      </p>
-    </div>
-  );
-}
-
-function Compare({ a }: { a: Analysis }) {
-  const s = useStore();
-  const maxG = Math.max(1, ...a.concepts.map((c) => c.concept.gfa));
-  return (
-    <div className="flex gap-2 border-t border-slate-200 bg-white p-2">
-      {a.concepts.map((c) => (
-        <button key={c.concept.kind} onClick={() => s.setSelected(c.concept.kind)} className={`flex-1 rounded-lg border p-2 text-left ${s.selected === c.concept.kind ? "border-teal-600 ring-1 ring-teal-600" : "border-slate-200"}`}>
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold">{c.concept.name}</span>
-            <span className={`rounded px-1.5 text-[10px] font-semibold ${c.verdict === "pass" ? STATUS.pass : STATUS.fail}`}>{c.concept.floors.length ? c.verdict.toUpperCase() : "N/A"}</span>
-          </div>
-          <div className="mt-1 h-1.5 rounded bg-slate-100">
-            <div className="h-1.5 rounded bg-teal-600" style={{ width: `${(c.concept.gfa / maxG) * 100}%` }} />
-          </div>
-          <div className="num mt-1 grid grid-cols-4 text-[11px] text-slate-600">
-            <span>{fmt(c.concept.gfa)} m²</span>
-            <span>FAR {fmt(c.concept.gfa / a.L, 2)}</span>
-            <span>{c.concept.floors.length} fl</span>
-            <span>{fmt(c.concept.height, 1)} m</span>
-          </div>
-        </button>
+    <div className="pp-glass grid grid-cols-[auto_auto] gap-x-4 gap-y-1 rounded-xl px-3 py-2 text-[10.5px] text-zinc-600">
+      {items.map(([c, l]) => (
+        <span key={l} className="flex items-center gap-1.5 whitespace-nowrap">
+          <span className={`${sw} ${c}`} /> {l}
+        </span>
       ))}
     </div>
   );
 }
 
-function Drawer({ data }: { data: SiteData }) {
-  const s = useStore();
-  if (!s.drawerOpen) return null;
-  const p = data.provenance;
+function LayerToggle({ on, onClick, icon, label }: { on: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
-    <div className="absolute inset-0 z-30 flex justify-end bg-slate-900/30" onClick={() => s.setDrawer(false)}>
-      <div className="h-full w-[460px] overflow-y-auto bg-white p-5 text-sm" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Assumptions & data sources</h2>
-          <button onClick={() => s.setDrawer(false)} className="text-slate-500">
-            ✕
-          </button>
-        </div>
-        <h3 className="mt-2 font-semibold">Data</h3>
-        <ul className="list-disc space-y-1 pl-5 text-slate-700">
-          <li>
-            Zoning, buildings and roads: Bangkok Metropolitan Administration City Planning Dept. (ข้อมูล: สำนักผังเมือง กรุงเทพมหานคร), cpudgiapp.bangkok.go.th, fetched {p.fetched}. Licence not stated.
-          </li>
-          <li>
-            {p.counts.buildings} buildings: {p.height_source.storeys} with surveyed storeys (height = 4.5 m + 3.2 m per extra floor), {p.height_source.default} without (assumed 2 floors, shown lighter). Survey 2008–2017; recent towers may be missing.
-          </li>
-          <li>
-            {p.counts.roads} road segments: {p.width_source.ROAD_WIDTH} with right-of-way width, {p.width_source.SURFACE_WIDTH} with surface width only. Small sois are not in the city layer; set them by clicking an edge.
-          </li>
-          <li>Base map: OpenFreeMap / OpenStreetMap contributors.</li>
-        </ul>
-        <h3 className="mt-3 font-semibold">Rules implemented (zone {ZONE.code})</h3>
-        <ul className="list-disc space-y-1 pl-5 text-slate-700">
-          <li>Bangkok Comprehensive Plan B.E. 2556 (2013) — still in force; 4th revision not enacted.</li>
-          <li>Building Control Act ordinances: BB44 (B.E. 2544), Ministerial Regulations 33 and 55.</li>
-        </ul>
-        <h3 className="mt-3 font-semibold">Assumptions</h3>
-        <ul className="list-disc space-y-1 pl-5 text-slate-700">
-          <li>Setbacks and the height plane are measured as the shortest distance to each plot edge (edge treated as the road boundary).</li>
-          <li>Each concept is tested under low-rise and high-rise rules; the larger compliant result is shown.</li>
-          <li>Low-rise schemes are capped below 10,000 m² to stay outside the large-building rules.</li>
-          <li>Open space 30% (residential, incl. mixed) / 10% (hotel, office, retail); MR55 largest-floor base also checked, stricter applies.</li>
-          <li>Hotel rooms estimated as GFA × efficiency ÷ 36 m². Mixed-use retail = ground floor.</li>
-          <li>Parking, balconies and roof decks are not separated in GFA (unconfirmed treatment).</li>
-          <li>Station distances use approximate station centres.</li>
-          <li>Not covered: airport height limits, conservation areas, EIA, parking ratios.</li>
-        </ul>
-      </div>
-    </div>
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors ${on ? "bg-teal-50 text-teal-800 ring-1 ring-teal-600/25 ring-inset" : "text-zinc-500 hover:text-zinc-800"}`}
+    >
+      {icon}
+      {label}
+    </button>
   );
 }
+
+const enter = (d: number) => ({
+  initial: { opacity: 0, y: 8, filter: "blur(4px)" },
+  animate: { opacity: 1, y: 0, filter: "blur(0px)" },
+  transition: { duration: 0.5, delay: d, ease: EASE },
+});
 
 export default function App() {
   const { data, error } = useSiteData();
   const analysis = useAnalysis(data);
   const s = useStore();
   const [map, setMap] = useState<MLMap | null>(null);
+  const [cam, setCam] = useState<CameraPreset>("oblique");
   const copied = useRef(0);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = useStore.getState();
       if (e.key === "Escape") {
-        if (st.mode === "draw") st.setMode("edit");
+        if (st.drawerOpen) st.setDrawer(false);
+        else if (st.mode === "draw") st.setMode("edit");
         return;
       }
       const t = e.target as HTMLElement | null;
@@ -372,7 +103,28 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const camera = (p: CameraPreset) => map && flyCamera(map, s.plot, p);
+  useEffect(() => {
+    if (!cursorFxAllowed()) return;
+    let off: (() => void) | undefined;
+    let dead = false;
+    initCursorFx()
+      .then((f) => (dead ? f() : (off = f)))
+      .catch(() => {});
+    return () => {
+      dead = true;
+      off?.();
+    };
+  }, []);
+
+  // Keep the plot centred in the visible gap between the floating panels.
+  useEffect(() => {
+    map?.setPadding({ top: 64, left: LEFT_W + GAP * 2, right: RIGHT_W + GAP * 2, bottom: 96 });
+  }, [map]);
+
+  const camera = (p: CameraPreset) => {
+    setCam(p);
+    if (map) flyCamera(map, s.plot, p);
+  };
   const snapshot = () => {
     if (!map) return;
     const a = document.createElement("a");
@@ -383,63 +135,150 @@ export default function App() {
   const share = async () => {
     await navigator.clipboard?.writeText(location.href).catch(() => {});
     window.clearTimeout(copied.current);
-    setToast("Link copied");
-    copied.current = window.setTimeout(() => setToast(""), 2000);
+    setToast(true);
+    copied.current = window.setTimeout(() => setToast(false), 2000);
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4">
-        <div className="flex items-center gap-2">
-          <div className="grid h-7 w-7 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">P</div>
-          <div className="leading-tight">
-            <div className="text-sm font-semibold">PlotPilot</div>
-            <div className="text-[10px] text-slate-500">Bangkok feasibility · {ZONE.code} {ZONE.name}</div>
-          </div>
-        </div>
-        {analysis && !analysis.inZone && <span className="rounded bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900">Plot centre is outside {ZONE.code} — results are hypothetical (Y.10 rules applied)</span>}
-        <div className="ml-auto flex items-center gap-1.5 text-xs">
-          {analysis && <span className="num text-slate-400">recalc {analysis.ms.toFixed(0)} ms</span>}
-          {(["top", "oblique", "street"] as CameraPreset[]).map((p) => (
-            <button key={p} onClick={() => camera(p)} className="rounded border border-slate-200 px-2 py-1 capitalize hover:bg-slate-50">
-              {p}
-            </button>
-          ))}
-          <label className="ml-2 flex items-center gap-1">
-            <input type="checkbox" checked={s.show.envelope} onChange={(e) => s.setShow("envelope", e.target.checked)} /> Allowed space
-          </label>
-          <label className="flex items-center gap-1">
-            <input type="checkbox" checked={s.show.concept} onChange={(e) => s.setShow("concept", e.target.checked)} /> Concept
-          </label>
-          <button onClick={snapshot} className="ml-2 rounded border border-slate-200 px-2 py-1 hover:bg-slate-50">
-            Export PNG
-          </button>
-          <button onClick={share} className="rounded border border-slate-200 px-2 py-1 hover:bg-slate-50">
-            {toast || "Share link"}
-          </button>
-          <button onClick={() => s.setDrawer(true)} className="rounded bg-slate-900 px-2 py-1 text-white">
-            Assumptions & sources
-          </button>
-        </div>
-      </header>
-      <div className="relative flex min-h-0 flex-1">
-        <LeftPanel a={analysis} map={map} />
-        <main className="relative flex min-w-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1">
-            {data ? <MapView data={data} analysis={analysis} onMap={setMap} /> : <div className="grid h-full place-items-center text-sm text-slate-500">{error ? `Could not load site data: ${error}` : "Loading Bangkok site data…"}</div>}
-            {s.message && <div className="absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-md bg-red-600 px-3 py-1.5 text-sm text-white shadow">{s.message}</div>}
-            <div className="pointer-events-none absolute bottom-8 left-3 rounded-md bg-white/90 px-2 py-1.5 text-[11px] shadow">
-              <div className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-teal-400/50" /> Allowed space</div>
-              <div className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-teal-700" /> Concept massing</div>
-              <div className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-red-500/50" /> Road setback · <span className="inline-block h-2.5 w-2.5 rounded-sm bg-violet-500/50" /> Side/rear</div>
-              <div className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-slate-400" /> BMA building · <span className="inline-block h-2.5 w-2.5 rounded-sm bg-slate-300" /> height estimated</div>
+    <MotionConfig reducedMotion="user">
+      <div className="relative h-full overflow-hidden bg-zinc-100" style={{ "--pp-l": `${LEFT_W + GAP * 2}px`, "--pp-r": `${RIGHT_W + GAP * 2}px` } as React.CSSProperties}>
+        <div data-tour="map" className="absolute inset-0">
+          {data ? (
+            <MapView data={data} analysis={analysis} onMap={setMap} />
+          ) : (
+            <div className="pp-blueprint grid h-full place-items-center">
+              <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] text-zinc-600 shadow-sm ring-1 ring-zinc-900/10">
+                {error ? (
+                  `Could not load site data: ${error}`
+                ) : (
+                  <>
+                    <Loader2 className="size-4 animate-spin text-teal-600" /> Loading Bangkok site data…
+                  </>
+                )}
+              </div>
             </div>
+          )}
+        </div>
+
+        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col gap-3 p-3">
+          <header className="flex h-[52px] shrink-0 items-stretch gap-3">
+            <Glass {...enter(0)} className="flex items-center gap-2.5 rounded-2xl px-2.5" style={{ width: LEFT_W }}>
+              <Logo />
+              <div className="min-w-0 leading-tight">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[14px] font-semibold tracking-tight text-zinc-900">PlotPilot</span>
+                  <span className="rounded-md bg-zinc-900 px-1.5 py-px font-mono text-[9.5px] font-medium text-teal-300">{ZONE.code}</span>
+                </div>
+                <div className="truncate text-[10.5px] text-zinc-500">Bangkok feasibility · Sukhumvit Soi 2–12</div>
+              </div>
+            </Glass>
+
+            <div className="flex min-w-0 flex-1 justify-center">
+              <Glass {...enter(0.05)} className="flex items-center gap-1.5 rounded-2xl px-1.5">
+                <div data-tour="camera">
+                  <Segmented
+                    id="cam"
+                    value={cam}
+                    onChange={camera}
+                    options={[
+                      { id: "top", label: "Top", icon: <Square className="size-3.5" /> },
+                      { id: "oblique", label: "Oblique", icon: <Box className="size-3.5" /> },
+                      { id: "street", label: "Street", icon: <ScanEye className="size-3.5" /> },
+                    ]}
+                  />
+                </div>
+                <span className="h-5 w-px bg-zinc-900/10" />
+                <LayerToggle on={s.show.envelope} onClick={() => s.setShow("envelope", !s.show.envelope)} icon={<Eye className="size-3.5" />} label="Allowed" />
+                <LayerToggle on={s.show.concept} onClick={() => s.setShow("concept", !s.show.concept)} icon={<Box className="size-3.5" />} label="Concept" />
+              </Glass>
+            </div>
+
+            <Glass {...enter(0.1)} className="flex items-center justify-end gap-1.5 rounded-2xl px-2" style={{ width: RIGHT_W }}>
+              <GhostButton data-tour="help" onClick={() => window.dispatchEvent(new Event("pp-start-tour"))} title="Guided tour">
+                <CircleHelp className="size-3.5" /> Tour
+              </GhostButton>
+              <div data-tour="export" className="flex items-center gap-1.5">
+                <GhostButton magnet onClick={snapshot} title="Download the map view as PNG">
+                  <Download className="size-3.5" /> PNG
+                </GhostButton>
+                <GhostButton magnet onClick={share} title="Copy a link to this exact scenario">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span key={String(toast)} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }} transition={{ duration: 0.15 }} className="inline-flex items-center gap-1.5">
+                      {toast ? <Check className="size-3.5 text-teal-600" /> : <Link2 className="size-3.5" />}
+                      {toast ? "Copied" : "Share"}
+                    </motion.span>
+                  </AnimatePresence>
+                </GhostButton>
+              </div>
+              <button
+                data-magnet
+                onClick={() => s.setDrawer(true)}
+                className="inline-flex items-center gap-1.5 rounded-[10px] bg-zinc-900 px-2.5 py-1.5 text-[12px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,.15),0_2px_6px_-2px_rgba(0,0,0,.4)] hover:bg-zinc-800"
+              >
+                <BookOpen className="size-3.5" /> Assumptions
+              </button>
+            </Glass>
+          </header>
+
+          <div className="flex min-h-0 flex-1 gap-3">
+            <Glass {...enter(0.08)} className="flex flex-col overflow-hidden rounded-2xl" style={{ width: LEFT_W }}>
+              <LeftPanel a={analysis} map={map} />
+              <footer className="flex shrink-0 items-center gap-2 border-t border-zinc-900/[0.06] bg-zinc-50/70 px-4 py-2 text-[10px] text-zinc-500">
+                <span className="truncate" title="Zoning, buildings and roads: BMA City Planning Dept.">
+                  ข้อมูล: สำนักผังเมือง กรุงเทพมหานคร
+                </span>
+                {analysis && (
+                  <span className="num ml-auto shrink-0 font-mono text-zinc-400" title="Time to recompute site, envelopes, concepts and checks">
+                    {analysis.ms.toFixed(0)} ms
+                  </span>
+                )}
+              </footer>
+            </Glass>
+
+            <div className="relative flex min-w-0 flex-1 flex-col justify-between">
+              <div className="pointer-events-none flex items-start justify-between gap-3">
+                <motion.div {...enter(0.2)}>
+                  <Legend />
+                </motion.div>
+                <AnimatePresence>
+                  {s.message && (
+                    <motion.div
+                      key={s.message}
+                      initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                      transition={{ duration: 0.25, ease: EASE }}
+                      role="alert"
+                      className="max-w-sm rounded-xl bg-red-600 px-3 py-2 text-[12.5px] font-medium text-white shadow-[0_8px_24px_-6px_rgba(220,38,38,.6)]"
+                    >
+                      {s.message}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+              {analysis && (
+                <Glass {...enter(0.25)} data-tour="compare" className="rounded-2xl">
+                  <Compare a={analysis} />
+                </Glass>
+              )}
+            </div>
+
+            <Glass {...enter(0.12)} className="flex flex-col overflow-hidden rounded-2xl" style={{ width: RIGHT_W }}>
+              {analysis ? (
+                <RightPanel a={analysis} />
+              ) : (
+                <div className="space-y-3 p-4">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="pp-skeleton h-14 rounded-xl" />
+                  ))}
+                </div>
+              )}
+            </Glass>
           </div>
-          {analysis && <Compare a={analysis} />}
-        </main>
-        {analysis && <RightPanel a={analysis} />}
+        </div>
         {data && <Drawer data={data} />}
+        <Tour map={map} />
       </div>
-    </div>
+    </MotionConfig>
   );
 }

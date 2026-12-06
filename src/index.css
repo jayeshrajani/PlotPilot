@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 html,
 body,
 #root {
@@ -7,14 +12,226 @@ body,
   margin: 0;
 }
 body {
-  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  color: #0f172a;
-  background: #f1f5f9;
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+  color: #18181b;
+  background: #f4f4f5;
   -webkit-font-smoothing: antialiased;
+  overflow: hidden;
 }
 .num {
   font-variant-numeric: tabular-nums;
 }
+
+/* Floating glass surfaces over the map */
+.pp-glass {
+  background: rgb(255 255 255 / 0.82);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow:
+    0 0 0 1px rgb(24 24 27 / 0.07),
+    0 1px 2px rgb(24 24 27 / 0.05),
+    0 12px 32px -12px rgb(24 24 27 / 0.22),
+    inset 0 1px 0 rgb(255 255 255 / 0.8);
+}
+
+/* Animated gradient border for the selected concept */
+@property --pp-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.pp-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(from var(--pp-a), #14b8a6, #0f766e 18%, rgb(20 184 166 / 0.18) 34%, rgb(20 184 166 / 0.18) 62%, #5eead4 82%, #14b8a6);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: pp-spin 4s linear infinite;
+  pointer-events: none;
+}
+.pp-glow-amber::before {
+  background: conic-gradient(from var(--pp-a), #f59e0b, #b45309 18%, rgb(245 158 11 / 0.2) 34%, rgb(245 158 11 / 0.2) 62%, #fcd34d 82%, #f59e0b);
+}
+@keyframes pp-spin {
+  to {
+    --pp-a: 360deg;
+  }
+}
+
+/* Light sweep across the primary button */
+.pp-shimmer {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.pp-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.3) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: pp-sweep 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes pp-sweep {
+  0%,
+  55% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+/* Range slider: --p is the filled share, set inline */
+.pp-range {
+  --c: #0f766e;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+.pp-range-amber .pp-range {
+  --c: #d97706;
+}
+.pp-range:focus-visible {
+  outline: none;
+}
+.pp-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--c) var(--p), rgb(24 24 27 / 0.1) var(--p));
+}
+.pp-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(24 24 27 / 0.16),
+    0 1px 3px rgb(0 0 0 / 0.2);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.pp-range:active::-webkit-slider-thumb,
+.pp-range:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow:
+    0 0 0 1px var(--c),
+    0 0 0 5px color-mix(in srgb, var(--c) 18%, transparent);
+}
+.pp-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(24 24 27 / 0.1);
+}
+.pp-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--c);
+}
+.pp-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(24 24 27 / 0.16),
+    0 1px 3px rgb(0 0 0 / 0.2);
+}
+
+/* gsap cursor follower (positioned by transform) */
+.pp-cursor-dot,
+.pp-cursor-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.pp-cursor-dot {
+  z-index: 9999;
+  width: 6px;
+  height: 6px;
+  background: #0f766e;
+}
+.pp-cursor-ring {
+  z-index: 9998;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgb(15 118 110 / 0.45);
+  background: rgb(20 184 166 / 0.06);
+}
+
+.pp-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(24 24 27 / 0.15) transparent;
+}
+
+.pp-skeleton {
+  background: linear-gradient(90deg, rgb(24 24 27 / 0.04) 25%, rgb(24 24 27 / 0.08) 50%, rgb(24 24 27 / 0.04) 75%) 0 0 / 200% 100%;
+  animation: pp-sk 1.4s linear infinite;
+}
+@keyframes pp-sk {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.pp-blueprint {
+  background-color: #f4f4f5;
+  background-image:
+    linear-gradient(rgb(15 118 110 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(15 118 110 / 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* MapLibre controls sit in the visible gap between the floating panels */
+.maplibregl-ctrl-top-right {
+  top: 64px;
+  right: var(--pp-r, 0);
+}
+.maplibregl-ctrl-bottom-right {
+  right: var(--pp-r, 0);
+  bottom: 92px;
+}
+.maplibregl-ctrl-bottom-left {
+  left: var(--pp-l, 0);
+}
+.maplibregl-ctrl-group:not(:empty) {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgb(24 24 27 / 0.08),
+    0 8px 20px -8px rgb(24 24 27 / 0.25);
+}
 .maplibregl-ctrl-attrib {
   font-size: 10px;
+}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+  max-width: calc(100vw - var(--pp-l, 0px) - var(--pp-r, 0px) - 24px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-glow::before,
+  .pp-shimmer::after,
+  .pp-skeleton {
+    animation: none;
+  }
 }
